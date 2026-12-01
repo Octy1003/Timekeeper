@@ -65,8 +65,9 @@ private object Dims {
     val Abbr: TextUnit = 24.sp
     val Clock: TextUnit = 28.sp
     val ClockDayMark: TextUnit = 16.sp
-    val Name: TextUnit = 14.sp
-    val Offset: TextUnit = 14.sp
+    val Name: TextUnit = 13.sp
+    val NameLineHeight: TextUnit = 16.sp
+    val Offset: TextUnit = 13.sp
     val Cities: TextUnit = 10.sp
     val SwitchDate: TextUnit = 10.sp
 }
@@ -116,17 +117,24 @@ private fun UtcCard(now: Instant) {
         contentColor = MaterialTheme.colorScheme.onPrimary,
         shape = RoundedCornerShape(Dims.UtcCardRadius),
     ) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 20.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 18.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("UTC", fontSize = Dims.Abbr, fontWeight = FontWeight.Bold)
-                Text("Coordinated Universal Time", fontSize = Dims.Name, fontFamily = Mono)
+                Spacer(Modifier.weight(1f))
+                Text(
+                    clockText(now, ZoneOffset.UTC),
+                    style = ClockStyle,
+                    maxLines = 1,
+                    softWrap = false,
+                )
             }
-            Spacer(Modifier.weight(1f))
-            Column(horizontalAlignment = Alignment.End) {
-                Text(clockText(now, ZoneOffset.UTC), style = ClockStyle)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "Coordinated Universal Time",
+                    fontSize = Dims.Name,
+                    fontFamily = Mono,
+                    modifier = Modifier.weight(1f),
+                )
                 Text("UTC+0", fontSize = Dims.Offset, fontFamily = Mono)
             }
         }
@@ -143,7 +151,7 @@ private fun ZoneBlock(def: ZoneDef, now: Instant) {
             AbbrChip(def.dstAbbr, active = info.isDst)
             info.nextSwitch?.let { SwitchDate(it) }
             Spacer(Modifier.weight(1f))
-            Text(clockText(now, def.zoneId), style = ClockStyle)
+            Text(clockText(now, def.zoneId), style = ClockStyle, maxLines = 1, softWrap = false)
         }
         Spacer(Modifier.size(4.dp))
         NameRow(def.stdName, formatOffset(info.std), active = !info.isDst)
@@ -191,7 +199,15 @@ private fun NameRow(name: String, offset: String, active: Boolean) {
     val color = if (active) MaterialTheme.colorScheme.onSurface else dimColor()
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
         Box(Modifier.width(16.dp)) { if (active) Text("●", fontSize = 9.sp, color = color) }
-        Text(name, fontSize = Dims.Name, fontFamily = Mono, fontWeight = FontWeight.Medium, color = color, modifier = Modifier.weight(1f))
+        Text(
+            name,
+            fontSize = Dims.Name,
+            lineHeight = Dims.NameLineHeight,
+            fontFamily = Mono,
+            fontWeight = FontWeight.Medium,
+            color = color,
+            modifier = Modifier.weight(1f),
+        )
         Text(offset, fontSize = Dims.Offset, fontFamily = Mono, fontWeight = FontWeight.Medium, color = color)
     }
 }
