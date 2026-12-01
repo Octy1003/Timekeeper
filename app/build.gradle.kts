@@ -5,7 +5,12 @@ plugins {
 
 android {
     namespace = "io.github.octy1003.timekeeper"
-    compileSdk = 37 // Compose 1.12 needs compileSdk 37; targetSdk below is separate
+    // Compose 1.13 needs compileSdk 37.1+; targetSdk below is separate
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 1
+        }
+    }
 
     defaultConfig {
         applicationId = "io.github.octy1003.timekeeper"
