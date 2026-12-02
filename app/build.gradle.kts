@@ -16,8 +16,35 @@ android {
         applicationId = "io.github.octy1003.timekeeper"
         minSdk = 26 // java.time without desugaring
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        // On GitHub every build gets a higher number, so each APK installs as an update.
+        val buildNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
+        versionCode = buildNumber
+        versionName = "0.1.$buildNumber"
+    }
+
+    // The signing key lives in GitHub secrets (see the workflow), never in the repo.
+    // Without it (local builds, pull requests from forks) the build falls back to the debug key.
+    val keystorePath: String? = System.getenv("KEYSTORE_PATH")
+    signingConfigs {
+        if (keystorePath != null) {
+            create("release") {
+                storeFile = file(keystorePath)
+                storePassword = System.getenv("KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("KEY_ALIAS")
+                keyPassword = System.getenv("KEY_PASSWORD")
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = false
+            signingConfig = if (keystorePath != null) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
+            }
+        }
     }
 
     compileOptions {

@@ -1,4 +1,4 @@
-name: Build debug APK
+name: Build APK
 
 on:
   push:
@@ -24,13 +24,39 @@ jobs:
       - name: Accept Android SDK licenses
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
 
-      - name: Build debug APK
-        run: gradle assembleDebug --stacktrace
+      # The permanent signing key is stored as a repository secret (Settings > Secrets and variables > Actions).
+      # Without it (for example on pull requests from forks) the build uses the debug key instead.
+      - name: Prepare signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/timekeeper.jks"
+            echo "KEYSTORE_PATH=$RUNNER_TEMP/timekeeper.jks" >> "$GITHUB_ENV"
+            echo "Signing with the permanent key"
+          else
+            echo "No KEYSTORE_BASE64 secret found, signing with the debug key"
+          fi
+
+      - name: Build release APK
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: gradle assembleRelease --stacktrace
 
       - name: SHA-256 of the APK
-        run: sha256sum app/build/outputs/apk/debug/app-debug.apk | tee -a "$GITHUB_STEP_SUMMARY"
+        run: sha256sum app/build/outputs/apk/release/app-release.apk | tee -a "$GITHUB_STEP_SUMMARY"
+
+      # If this fingerprint is the same on every run, updates will install over the old version.
+      - name: Signing certificate fingerprint
+        continue-on-error: true
+        run: |
+          TOOLS="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
+          "$TOOLS/apksigner" verify --print-certs app/build/outputs/apk/release/app-release.apk \
+            | grep "certificate SHA-256" | tee -a "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: Timekeeper-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: Timekeeper-apk
+          path: app/build/outputs/apk/release/app-release.apk

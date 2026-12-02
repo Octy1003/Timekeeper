@@ -1,0 +1,14 @@
+# Signing keys must NEVER be committed (this repo is public)
+*.jks
+*.keystore
+*.p12
+keystore.properties
+
+# Build output and local files
+.gradle/
+build/
+local.properties
+.idea/
+*.iml
+.DS_Store
+.kotlin/
