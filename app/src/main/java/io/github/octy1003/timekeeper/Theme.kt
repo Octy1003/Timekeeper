@@ -19,7 +19,9 @@ private val MintScheme = darkColorScheme(
     surface = Color.Black,
     onSurface = Mint,
     surfaceContainer = Color.Black,     // nav bar background
-    surfaceContainerHigh = Color(0xFF16201A), // "+" button
+    surfaceContainerHigh = Color(0xFF16201A), // "+" button, dialogs
+    onSurfaceVariant = Color(0xFF8FB596),     // muted mint: unselected nav items, secondary text
+    outline = Color(0xFF5F7F66),              // text field borders
 )
 
 @Composable

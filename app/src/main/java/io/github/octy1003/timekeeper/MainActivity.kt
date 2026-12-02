@@ -29,7 +29,19 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        Calibrator.init(applicationContext)
         setContent { ClockTheme { App() } }
+    }
+
+    // Measure the clock only while the app is on screen.
+    override fun onStart() {
+        super.onStart()
+        Calibrator.start()
+    }
+
+    override fun onStop() {
+        Calibrator.stop()
+        super.onStop()
     }
 }
 
@@ -62,7 +74,7 @@ private fun App() {
         val m = Modifier.padding(padding)
         when (selected) {
             0 -> TimezonesScreen(m)
-            1 -> Placeholder("Calibrate: coming next", m)
+            1 -> CalibrateScreen(m)
             else -> Placeholder("About: credits go here (world-daylight-map, MIT)", m)
         }
     }

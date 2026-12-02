@@ -1,0 +1,209 @@
+package io.github.octy1003.timekeeper
+
+import android.content.Context
+import android.content.SharedPreferences
+import android.os.SystemClock
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
+import java.util.Locale
+
+data class ServerChoice(val host: String, val note: String)
+
+/**
+ * Measures the phone's clock against an NTP server now and then, and keeps the latest result.
+ *
+ * Good manners are built in:
+ * - never asks the same server more often than every [MIN_GAP_MS] (15 s), no matter what the UI asks for
+ * - only runs while the app is on screen (MainActivity calls start/stop)
+ * - backs off after failures, and stops completely when a server says DENY / RSTR
+ */
+object Calibrator {
+    const val MIN_GAP_MS = 15_000L
+    private const val MAX_BACKOFF_MS = 15 * 60_000L
+    private const val NEVER = Long.MAX_VALUE
+    private const val DEFAULT_SERVER = "ptbtime1.ptb.de"
+    private const val DEFAULT_INTERVAL_SEC = 64
+
+    val IntervalChoicesSec = listOf(15, 64, 300, 900)
+    val ServerChoices = listOf(
+        ServerChoice("ptbtime1.ptb.de", "PTB, Germany"),
+        ServerChoice("ptbtime2.ptb.de", "PTB, Germany"),
+        ServerChoice("ptbtime3.ptb.de", "PTB, Germany"),
+        ServerChoice("time.cloudflare.com", "Cloudflare"),
+        ServerChoice("time.nist.gov", "NIST, USA"),
+        ServerChoice("time.google.com", "Google (smears leap seconds)"),
+    )
+
+    // Everything below is Compose state, so screens update by themselves.
+    var server by mutableStateOf(DEFAULT_SERVER)
+        private set
+    var intervalSec by mutableStateOf(DEFAULT_INTERVAL_SEC)
+        private set
+    var sample by mutableStateOf<NtpSample?>(null)
+        private set
+    var measuring by mutableStateOf(false)
+        private set
+    var problem by mutableStateOf<String?>(null)
+        private set
+    /** SystemClock.elapsedRealtime() of the next planned measurement, or 0 when nothing is planned. */
+    var nextPollAt by mutableLongStateOf(0L)
+        private set
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private val wake = Channel<Unit>(Channel.CONFLATED)
+    private val lastRequestAt = HashMap<String, Long>() // host -> elapsedRealtime of our last request
+    private var job: Job? = null
+    private var failures = 0
+    private var paused = false
+    private var pollRequested = false
+    private var prefs: SharedPreferences? = null
+
+    fun init(context: Context) {
+        if (prefs != null) return
+        val p = context.applicationContext.getSharedPreferences("timekeeper", Context.MODE_PRIVATE)
+        prefs = p
+        server = p.getString("server", DEFAULT_SERVER) ?: DEFAULT_SERVER
+        intervalSec = p.getInt("intervalSec", DEFAULT_INTERVAL_SEC).coerceAtLeast(MIN_GAP_MS.toInt() / 1000)
+    }
+
+    fun start() {
+        if (job?.isActive == true) return
+        job = scope.launch { pollLoop() }
+    }
+
+    fun stop() {
+        job?.cancel()
+        job = null
+    }
+
+    /** "Measure now". Still waits if this server was asked less than 15 s ago. */
+    fun measureNow() {
+        if (measuring) return
+        paused = false
+        pollRequested = true
+        wake.trySend(Unit)
+    }
+
+    fun selectServer(host: String) {
+        if (host == server) return
+        server = host
+        sample = null
+        problem = null
+        paused = false
+        failures = 0
+        prefs?.edit()?.putString("server", host)?.apply()
+        wake.trySend(Unit)
+    }
+
+    /** Returns false when the text doesn't look like a host name or address. */
+    fun selectCustomServer(input: String): Boolean {
+        val host = input.trim().lowercase(Locale.ROOT)
+        if (!HostPattern.matches(host)) return false
+        selectServer(host)
+        return true
+    }
+
+    fun selectInterval(sec: Int) {
+        intervalSec = sec.coerceAtLeast((MIN_GAP_MS / 1000).toInt())
+        prefs?.edit()?.putInt("intervalSec", intervalSec)?.apply()
+        wake.trySend(Unit)
+    }
+
+    private val HostPattern = Regex("^[a-z0-9][a-z0-9.:-]{0,252}$")
+
+    /** Time between automatic measurements: the chosen interval, doubled after each failure (max 4 doublings). */
+    private fun spacingMs(): Long {
+        val base = intervalSec * 1000L
+        return (base shl failures.coerceAtMost(4)).coerceIn(MIN_GAP_MS, maxOf(base, MAX_BACKOFF_MS))
+    }
+
+    private suspend fun pollLoop() {
+        try {
+            while (true) {
+                val host = server
+                val now = SystemClock.elapsedRealtime()
+                val last = lastRequestAt[host]
+                val earliest = if (last == null) 0L else last + MIN_GAP_MS
+                val due = when {
+                    pollRequested -> earliest
+                    paused -> NEVER
+                    last == null -> 0L
+                    else -> last + spacingMs()
+                }
+                nextPollAt = if (due == NEVER) 0L else due
+
+                if (due == NEVER) {
+                    wake.receive()
+                    continue
+                }
+                val waitMs = due - now
+                if (waitMs > 0) {
+                    // sleep until it's time, but wake up early if the server, interval or "measure now" changes
+                    val wokeEarly = withTimeoutOrNull(waitMs) { wake.receive() } != null
+                    if (wokeEarly) continue
+                }
+                pollRequested = false
+                measure(host)
+            }
+        } finally {
+            measuring = false
+            nextPollAt = 0L
+        }
+    }
+
+    private suspend fun measure(host: String) {
+        measuring = true
+        lastRequestAt[host] = SystemClock.elapsedRealtime()
+        try {
+            val result = withContext(Dispatchers.IO) {
+                NtpClient.query(host, nowElapsedMs = { SystemClock.elapsedRealtime() })
+            }
+            failures = 0
+            if (host == server) {
+                sample = result
+                problem = null
+                // every clock in the app now shows server time
+                TimeSource.offsetMs = Math.floorDiv(result.offsetNs + 500_000L, 1_000_000L)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: NtpException) {
+            when (e.kiss) {
+                "DENY", "RSTR" -> {
+                    paused = true
+                    problem = "$host refused us (${e.kiss}). Pick another server, or tap to try again"
+                }
+                "RATE" -> {
+                    failures += 2
+                    problem = "$host says slow down (RATE). Backing off"
+                }
+                else -> {
+                    failures++
+                    problem = "$host: ${e.message}"
+                }
+            }
+        } catch (e: Exception) {
+            failures++
+            problem = when (e) {
+                is UnknownHostException -> "can't find $host (offline?)"
+                is SocketTimeoutException -> "no answer from $host"
+                else -> "${e.javaClass.simpleName}: ${e.message ?: "failed"}"
+            }
+        } finally {
+            measuring = false
+        }
+    }
+}
