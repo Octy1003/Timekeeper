@@ -1,0 +1,129 @@
+package io.github.octy1003.timekeeper
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+private const val MitNoticePaulNoble = """MIT License
+
+Copyright (c) 2019 Paul Noble
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE."""
+
+@Composable
+fun CreditsScreen(modifier: Modifier = Modifier, onBack: () -> Unit) {
+    var showNotice by remember { mutableStateOf(false) }
+
+    Column(
+        modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 24.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+            }
+            Text("Credits and licences", fontSize = 22.sp, fontFamily = AboutMono, fontWeight = FontWeight.Bold)
+        }
+
+        SectionTitle("People")
+        CreditItem(
+            "Em (Octy1003)",
+            "Loves open-source, designed the UI/UX for Timekeeper",
+            "https://github.com/Octy1003",
+        )
+        CreditItem(
+            "Claude (Sonnet 5.5)",
+            "LLM trained by Anthropic, wrote most of the code for Timekeeper",
+            "https://claude.ai",
+        )
+
+        SectionTitle("Built with")
+        CreditItem(
+            "PTB time servers",
+            "Default time reference: Physikalisch-Technische Bundesanstalt, Germany's national metrology institute",
+            "https://www.ptb.de",
+        )
+        CreditItem(
+            "world-daylight-map",
+            "Land outlines and the day/night map idea by Paul Noble, MIT license. Land shapes: Natural Earth",
+            "https://github.com/pauljnoble/world-daylight-map",
+        )
+        CreditItem("Material Icons", "Google, Apache 2.0 license", "https://fonts.google.com/icons")
+        CreditItem(
+            "Jetpack Compose",
+            "Android Open Source Project, Apache 2.0 license",
+            "https://developer.android.com/jetpack/compose",
+        )
+
+        SectionTitle("Licences")
+        CreditItem("Timekeeper", "Open source, MIT license", "https://github.com/Octy1003/Timekeeper")
+        CreditItem("Apache License 2.0", "Material Icons and Jetpack Compose", "https://www.apache.org/licenses/LICENSE-2.0")
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .clickable { showNotice = !showNotice }
+                .padding(vertical = 4.dp),
+        ) {
+            Text(
+                "world-daylight-map MIT license ${if (showNotice) "▴" else "▾"}",
+                fontSize = 15.sp,
+                fontFamily = AboutMono,
+                fontWeight = FontWeight.Bold,
+            )
+            if (showNotice) {
+                Text(MitNoticePaulNoble, fontSize = 11.sp, fontFamily = AboutMono, color = mutedText(), modifier = Modifier.padding(top = 6.dp))
+            } else {
+                Text("Tap to read the notice", fontSize = 12.sp, fontFamily = AboutMono, color = mutedText())
+            }
+        }
+    }
+}
+
+@Composable
+internal fun CreditItem(title: String, detail: String, url: String) {
+    val uriHandler = LocalUriHandler.current
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            // no browser installed? then nothing happens instead of a crash
+            .clickable { runCatching { uriHandler.openUri(url) } }
+            .padding(vertical = 4.dp),
+    ) {
+        Text("$title ↗", fontSize = 15.sp, fontFamily = AboutMono, fontWeight = FontWeight.Bold)
+        Text(detail, fontSize = 12.sp, fontFamily = AboutMono, color = mutedText())
+    }
+}

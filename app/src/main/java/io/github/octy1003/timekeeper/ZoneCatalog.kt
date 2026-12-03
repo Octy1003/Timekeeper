@@ -244,14 +244,15 @@ object ZoneStore {
         save()
     }
 
-    /** [delta] = -1 moves a zone up, +1 moves it down. */
-    fun move(def: ZoneDef, delta: Int) {
+    /** [delta] = -1 moves a zone up, +1 moves it down. False if it can't move that way. */
+    fun move(def: ZoneDef, delta: Int): Boolean {
         val from = zones.indexOf(def)
         val to = from + delta
-        if (from < 0 || to !in zones.indices) return
+        if (from < 0 || to !in zones.indices) return false
         zones.removeAt(from)
         zones.add(to, def)
         save()
+        return true
     }
 
     private fun save() {

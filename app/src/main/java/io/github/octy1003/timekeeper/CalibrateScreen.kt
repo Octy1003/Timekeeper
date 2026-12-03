@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -25,6 +26,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -34,6 +36,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -43,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import java.util.Locale
+import java.time.Instant
 import kotlin.math.abs
 
 /** Eyeballed from the mockup. Real specs can replace these in one spot. */
@@ -65,20 +70,25 @@ private fun mutedColor(): Color = MaterialTheme.colorScheme.onSurface.copy(alpha
 fun CalibrateScreen(modifier: Modifier = Modifier) {
     var showServers by remember { mutableStateOf(false) }
     var showIntervals by remember { mutableStateOf(false) }
+    var showZones by remember { mutableStateOf(false) }
+    var clockWidthPx by remember { mutableIntStateOf(0) }
     val sample = Calibrator.sample
+    val density = LocalDensity.current
+    val offsetNow = ClockZone.zone().rules.getOffset(TimeSource.now())
 
     Column(
         modifier = modifier.fillMaxSize().padding(horizontal = CalDims.SidePadding),
         verticalArrangement = Arrangement.Center,
     ) {
-        BigClock()
+        BigClock(Modifier.onSizeChanged { clockWidthPx = it.width })
         Spacer(Modifier.height(6.dp))
+        // as wide as the clock above, so the .xxx of the offset and the error line up with its milliseconds
         Row(
-            Modifier.fillMaxWidth(),
+            if (clockWidthPx > 0) Modifier.width(with(density) { clockWidthPx.toDp() }) else Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.Top,
         ) {
-            // left: which server (tap to change) and which zone the clock shows
+            // left: which server (tap to change) and which zone the clock shows (tap to change)
             Column(Modifier.weight(1f, fill = false), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
                     Calibrator.server,
@@ -95,21 +105,25 @@ fun CalibrateScreen(modifier: Modifier = Modifier) {
                         .clickable { showServers = true }
                         .padding(horizontal = 14.dp, vertical = 2.dp),
                 )
-                Text("UTC+0", fontSize = CalDims.Label, fontFamily = CalMono, fontWeight = FontWeight.Bold, color = mutedColor())
+                Text(
+                    formatOffset(offsetNow),
+                    fontSize = CalDims.Label,
+                    fontFamily = CalMono,
+                    fontWeight = FontWeight.Bold,
+                    color = mutedColor(),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable { showZones = true }
+                        .padding(horizontal = 8.dp, vertical = 2.dp),
+                )
             }
             Spacer(Modifier.width(12.dp))
             // right: offset and error (tap either to set how often we measure)
             Column(horizontalAlignment = Alignment.End, modifier = Modifier.clickable { showIntervals = true }) {
-                Text(deltaText(sample), fontSize = CalDims.Delta, fontFamily = CalMono, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
-                Text(
-                    errorText(sample),
-                    fontSize = CalDims.Delta,
-                    fontFamily = CalMono,
-                    fontWeight = FontWeight.SemiBold,
-                    color = mutedColor(),
-                    maxLines = 1,
-                    softWrap = false,
-                )
+                val (deltaWhole, deltaFrac) = deltaParts(sample)
+                val (errorWhole, errorFrac) = errorParts(sample)
+                SplitNumber(deltaWhole, deltaFrac, CalDims.Delta, MaterialTheme.colorScheme.onSurface)
+                SplitNumber(errorWhole, errorFrac, CalDims.Delta, mutedColor())
             }
         }
         Spacer(Modifier.height(28.dp))
@@ -118,21 +132,50 @@ fun CalibrateScreen(modifier: Modifier = Modifier) {
 
     if (showServers) ServerDialog(onDismiss = { showServers = false })
     if (showIntervals) IntervalDialog(onDismiss = { showIntervals = false })
+    if (showZones) ClockZoneDialog(onDismiss = { showZones = false })
+}
+
+/** A number split at the decimal point: the whole part in [wholeSize], the .xxx in the clock's millisecond size. */
+@Composable
+private fun SplitNumber(whole: String, fraction: String, wholeSize: TextUnit, color: Color) {
+    Row {
+        Text(
+            whole,
+            fontSize = wholeSize,
+            fontFamily = CalMono,
+            fontWeight = FontWeight.SemiBold,
+            color = color,
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier.alignByBaseline(),
+        )
+        Text(
+            fraction,
+            fontSize = CalDims.Millis,
+            fontFamily = CalMono,
+            fontWeight = FontWeight.SemiBold,
+            color = color,
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier.alignByBaseline(),
+        )
+    }
 }
 
 /** Server time with milliseconds. Redraws every frame from local math only, so it costs no network. */
 @Composable
-private fun BigClock() {
+private fun BigClock(modifier: Modifier = Modifier) {
     var ms by remember { mutableLongStateOf(TimeSource.nowMillis()) }
     LaunchedEffect(Unit) {
         while (true) {
             withFrameMillis { ms = TimeSource.nowMillis() }
         }
     }
-    val secondOfDay = Math.floorMod(Math.floorDiv(ms, 1000L), 86_400L).toInt()
+    val offsetSec = ClockZone.zone().rules.getOffset(Instant.ofEpochMilli(ms)).totalSeconds
+    val secondOfDay = Math.floorMod(Math.floorDiv(ms, 1000L) + offsetSec, 86_400L).toInt()
     val milli = Math.floorMod(ms, 1000L).toInt()
     val hms = String.format(Locale.ROOT, "%02d:%02d:%02d", secondOfDay / 3600, secondOfDay % 3600 / 60, secondOfDay % 60)
-    Row {
+    Row(modifier) {
         Text(
             hms,
             fontSize = CalDims.Clock,
@@ -302,6 +345,57 @@ private fun IntervalDialog(onDismiss: () -> Unit) {
     )
 }
 
+@Composable
+private fun ClockZoneDialog(onDismiss: () -> Unit) {
+    val now = remember { TimeSource.now() }
+    val zones = remember { ZoneCatalog.sortedBy { zoneInfo(it, now).std.totalSeconds } }
+    val phone = java.time.ZoneId.systemDefault()
+    val phoneOffset = formatOffset(phone.rules.getOffset(now))
+
+    @Composable
+    fun Choice(key: String, title: String, detail: String) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clickable {
+                    ClockZone.select(key)
+                    onDismiss()
+                }
+                .padding(vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            RadioButton(
+                selected = ClockZone.choice == key,
+                onClick = null,
+                colors = RadioButtonDefaults.colors(unselectedColor = mutedColor()),
+            )
+            Spacer(Modifier.width(12.dp))
+            Column {
+                Text(title, fontFamily = CalMono, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                Text(detail, fontSize = 12.sp, color = mutedColor())
+            }
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        titleContentColor = MaterialTheme.colorScheme.onSurface,
+        textContentColor = MaterialTheme.colorScheme.onSurface,
+        title = { Text("Show the clock in…") },
+        text = {
+            Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+                Choice(ClockZone.UTC, "UTC", "Coordinated Universal Time")
+                Choice(ClockZone.SYSTEM, "This phone", "${phone.id} · $phoneOffset")
+                zones.forEach { def ->
+                    Choice(def.zoneId.id, codeLabel(def), "${offsetLabel(def, now)} · ${def.stdName}")
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
+    )
+}
+
 private fun intervalLabel(sec: Int): String = when (sec) {
     15 -> "15 s  (fastest)"
     64 -> "64 s  (default)"
@@ -310,17 +404,19 @@ private fun intervalLabel(sec: Int): String = when (sec) {
     else -> "$sec s"
 }
 
-/** Positive means the phone is AHEAD of the server (the opposite sign of the NTP offset). */
-private fun deltaText(s: NtpSample?): String {
-    if (s == null) return "+–.––– s"
+/** Positive means the phone is AHEAD of the server (the opposite sign of the NTP offset). Split at the point. */
+private fun deltaParts(s: NtpSample?): Pair<String, String> {
+    if (s == null) return "+–" to ".–––"
     val ms = Math.floorDiv(-s.offsetNs + 500_000L, 1_000_000L)
     val sign = if (ms < 0) "-" else "+"
-    return String.format(Locale.ROOT, "%s%.3f s", sign, abs(ms) / 1000.0)
+    val a = abs(ms)
+    return "$sign${a / 1000}" to String.format(Locale.ROOT, ".%03d", a % 1000)
 }
 
-private fun errorText(s: NtpSample?): String {
-    if (s == null) return "±–.––– s"
-    return String.format(Locale.ROOT, "±%.3f s", s.errorNs / 1e9)
+private fun errorParts(s: NtpSample?): Pair<String, String> {
+    if (s == null) return "±–" to ".–––"
+    val ms = (s.errorNs + 500_000L) / 1_000_000L
+    return "±${ms / 1000}" to String.format(Locale.ROOT, ".%03d", ms % 1000)
 }
 
 private fun directionText(s: NtpSample): String {

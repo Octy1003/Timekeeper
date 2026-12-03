@@ -28,9 +28,9 @@ import androidx.compose.ui.unit.sp
 import java.time.Instant
 import java.util.Locale
 
-private fun codeLabel(def: ZoneDef) = if (def.dstAbbr != null) "${def.stdAbbr}/${def.dstAbbr}" else def.stdAbbr
+internal fun codeLabel(def: ZoneDef) = if (def.dstAbbr != null) "${def.stdAbbr}/${def.dstAbbr}" else def.stdAbbr
 
-private fun offsetLabel(def: ZoneDef, now: Instant): String {
+internal fun offsetLabel(def: ZoneDef, now: Instant): String {
     val info = zoneInfo(def, now)
     return if (info.dst != null) {
         formatOffset(info.std) + "/" + formatOffset(info.dst).removePrefix("UTC")

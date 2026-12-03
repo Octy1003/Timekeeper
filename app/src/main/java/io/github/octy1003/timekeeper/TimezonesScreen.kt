@@ -2,7 +2,6 @@ package io.github.octy1003.timekeeper
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,9 +18,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
@@ -41,8 +38,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
@@ -50,7 +45,6 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.BaselineShift
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
@@ -93,6 +87,7 @@ private fun dimColor(): Color = MaterialTheme.colorScheme.onSurface.copy(alpha =
 fun TimezonesScreen(modifier: Modifier = Modifier) {
     val now by rememberNow()
     val zones = ZoneStore.zones
+    var editing by remember { mutableStateOf(false) }
     var picking by remember { mutableStateOf(false) }
 
     LazyColumn(
@@ -101,36 +96,27 @@ fun TimezonesScreen(modifier: Modifier = Modifier) {
         verticalArrangement = Arrangement.spacedBy(Dims.BlockSpacing),
     ) {
         item { UtcCard(now) }
-        itemsIndexed(zones, key = { _, def -> def.zoneId.id }) { index, def ->
-            ZoneBlock(def, now, canMoveUp = index > 0, canMoveDown = index < zones.lastIndex)
+        itemsIndexed(zones, key = { _, def -> def.zoneId.id }) { _, def ->
+            ZoneBlock(def, now)
         }
         item {
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 FilledIconButton(
-                    onClick = { picking = true },
+                    onClick = { editing = true },
                     modifier = Modifier.size(56.dp),
                     colors = IconButtonDefaults.filledIconButtonColors(
                         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                         contentColor = MaterialTheme.colorScheme.primary,
                     ),
-                ) { Icon(Icons.Filled.Add, contentDescription = "Add timezone") }
-            }
-        }
-        if (zones.isNotEmpty()) {
-            item {
-                Text(
-                    "Long-press a zone to move or remove it",
-                    fontSize = Dims.Cities,
-                    fontFamily = Mono,
-                    color = dimColor(),
-                    modifier = Modifier.fillMaxWidth(),
-                    textAlign = TextAlign.Center,
-                )
+                ) { Icon(Icons.Filled.Edit, contentDescription = "Edit timezones") }
             }
         }
         item { DayNightMap(now) }
     }
 
+    if (editing) {
+        ZoneEditorDialog(onAdd = { picking = true }, onDismiss = { editing = false })
+    }
     if (picking) {
         ZonePicker(onPick = { ZoneStore.add(it) }, onDismiss = { picking = false })
     }
@@ -169,22 +155,9 @@ private fun UtcCard(now: Instant) {
 
 @Composable
 @OptIn(ExperimentalFoundationApi::class)
-private fun ZoneBlock(def: ZoneDef, now: Instant, canMoveUp: Boolean, canMoveDown: Boolean) {
+private fun ZoneBlock(def: ZoneDef, now: Instant) {
     val info = zoneInfo(def, now)
-    val haptic = LocalHapticFeedback.current
-    var menuOpen by remember { mutableStateOf(false) }
-    Box {
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .combinedClickable(
-                onClick = {},
-                onLongClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    menuOpen = true
-                },
-            ),
-    ) {
+    Column(Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             AbbrChip(def.stdAbbr, active = !info.isDst)
             def.dstAbbr?.let { AbbrChip(it, active = info.isDst) }
@@ -208,18 +181,9 @@ private fun ZoneBlock(def: ZoneDef, now: Instant, canMoveUp: Boolean, canMoveDow
                 .fillMaxWidth()
                 .padding(top = 12.dp)
                 .fadeEdges()
-                .basicMarquee(iterations = Int.MAX_VALUE),
+                // no waiting at the start or between rounds: the ticker just keeps moving
+                .basicMarquee(iterations = Int.MAX_VALUE, delayMillis = 0, initialDelayMillis = 0),
         )
-    }
-    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-        if (canMoveUp) {
-            DropdownMenuItem(text = { Text("Move up") }, onClick = { menuOpen = false; ZoneStore.move(def, -1) })
-        }
-        if (canMoveDown) {
-            DropdownMenuItem(text = { Text("Move down") }, onClick = { menuOpen = false; ZoneStore.move(def, 1) })
-        }
-        DropdownMenuItem(text = { Text("Remove") }, onClick = { menuOpen = false; ZoneStore.remove(def) })
-    }
     }
 }
 

@@ -29,6 +29,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         ThemeSettings.init(applicationContext)
         ZoneStore.init(applicationContext)
+        LocationStore.init(applicationContext)
+        ClockZone.init(applicationContext)
         Calibrator.init(applicationContext)
         setContent { ClockTheme { App() } }
     }

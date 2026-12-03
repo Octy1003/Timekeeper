@@ -16,6 +16,9 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import java.time.Instant
@@ -59,7 +62,14 @@ private fun nightPath(t: Terminator): Path {
 
 /** World map with the night side shaded, following the (calibrated) time. */
 @Composable
-fun DayNightMap(now: Instant, modifier: Modifier = Modifier) {
+fun DayNightMap(
+    now: Instant,
+    modifier: Modifier = Modifier,
+    places: List<Place> = LocationStore.places,
+    corner: Dp = 24.dp,
+    /** When set, tapping the map reports (latitude, longitude). */
+    onTap: ((Double, Double) -> Unit)? = null,
+) {
     val context = LocalContext.current
     val land = remember { loadLand(context) }
     // the shadow crawls (15 degrees an hour), so it is recomputed every 20 seconds
@@ -76,7 +86,17 @@ fun DayNightMap(now: Instant, modifier: Modifier = Modifier) {
         modifier
             .fillMaxWidth()
             .aspectRatio(2f)
-            .clip(RoundedCornerShape(24.dp)),
+            .clip(RoundedCornerShape(corner))
+            .then(
+                if (onTap == null) Modifier else Modifier.pointerInput(onTap) {
+                    detectTapGestures { p ->
+                        onTap(
+                            (90.0 - p.y / size.height * 180.0).coerceIn(-90.0, 90.0),
+                            (p.x / size.width * 360.0 - 180.0).coerceIn(-180.0, 180.0),
+                        )
+                    }
+                },
+            ),
     ) {
         drawRect(ocean)
         withTransform({ scale(size.width, size.height, pivot = Offset.Zero) }) {
@@ -92,5 +112,14 @@ fun DayNightMap(now: Instant, modifier: Modifier = Modifier) {
         drawCircle(sunColor.copy(alpha = 0.25f), radius = 14.dp.toPx(), center = Offset(cx, cy))
         drawCircle(sunColor, radius = 4.dp.toPx(), center = Offset(cx, cy))
         drawCircle(Color.Black.copy(alpha = 0.5f), radius = 4.dp.toPx(), center = Offset(cx, cy), style = Stroke(1.dp.toPx()))
+
+        // the user's places: a white dot with a dark rim, visible on land, sea and night
+        for (place in places) {
+            val px = ((place.lon + 180) / 360).toFloat() * size.width
+            val py = ((90 - place.lat) / 180).toFloat() * size.height
+            drawCircle(Color.Black, radius = 6.dp.toPx(), center = Offset(px, py))
+            drawCircle(Color.White, radius = 4.5.dp.toPx(), center = Offset(px, py))
+            drawCircle(landColor, radius = 2.dp.toPx(), center = Offset(px, py))
+        }
     }
 }
