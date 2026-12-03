@@ -128,7 +128,7 @@ fun TimezonesScreen(modifier: Modifier = Modifier) {
                 )
             }
         }
-        // TODO: day/night map goes here (scrolls with the list)
+        item { DayNightMap(now) }
     }
 
     if (picking) {

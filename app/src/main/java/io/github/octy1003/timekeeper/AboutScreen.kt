@@ -140,8 +140,8 @@ fun AboutScreen(modifier: Modifier = Modifier) {
             "https://developer.android.com/jetpack/compose",
         )
         CreditItem(
-            "world-daylight-map (planned)",
-            "Day/night map by Paul Noble, MIT license",
+            "world-daylight-map",
+            "Land outlines and the day/night map idea by Paul Noble, MIT license. Land shapes: Natural Earth",
             "https://github.com/pauljnoble/world-daylight-map",
         )
         Text(
