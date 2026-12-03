@@ -182,7 +182,7 @@ private fun ZoneBlock(def: ZoneDef, now: Instant) {
                 .padding(top = 12.dp)
                 .fadeEdges()
                 // no waiting at the start or between rounds: the ticker just keeps moving
-                .basicMarquee(iterations = Int.MAX_VALUE, delayMillis = 0, initialDelayMillis = 0),
+                .basicMarquee(iterations = Int.MAX_VALUE, repeatDelayMillis = 0, initialDelayMillis = 0),
         )
     }
 }
