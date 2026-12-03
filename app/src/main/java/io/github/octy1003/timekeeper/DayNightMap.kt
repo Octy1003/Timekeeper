@@ -80,7 +80,10 @@ fun DayNightMap(now: Instant, modifier: Modifier = Modifier) {
     ) {
         drawRect(ocean)
         withTransform({ scale(size.width, size.height, pivot = Offset.Zero) }) {
-            drawPath(land, landColor.copy(alpha = 0.85f))
+            // land rings are unwrapped across the date line, so draw them once shifted each way as well
+            for (shift in floatArrayOf(-1f, 0f, 1f)) {
+                withTransform({ translate(left = shift) }) { drawPath(land, landColor.copy(alpha = 0.85f)) }
+            }
             drawPath(night, Color.Black.copy(alpha = 0.55f))
         }
         // the sun, straight overhead
