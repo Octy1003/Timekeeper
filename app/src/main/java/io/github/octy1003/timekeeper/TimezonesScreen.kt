@@ -2,6 +2,7 @@ package io.github.octy1003.timekeeper
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,10 +16,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
@@ -27,8 +30,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
@@ -37,6 +41,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
@@ -44,6 +50,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.BaselineShift
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
@@ -85,7 +92,8 @@ private fun dimColor(): Color = MaterialTheme.colorScheme.onSurface.copy(alpha =
 @Composable
 fun TimezonesScreen(modifier: Modifier = Modifier) {
     val now by rememberNow()
-    val zones = remember { mutableStateListOf<ZoneDef>().apply { addAll(DefaultZones) } }
+    val zones = ZoneStore.zones
+    var picking by remember { mutableStateOf(false) }
 
     LazyColumn(
         modifier = modifier.fillMaxSize().padding(horizontal = Dims.ScreenPadding),
@@ -93,11 +101,13 @@ fun TimezonesScreen(modifier: Modifier = Modifier) {
         verticalArrangement = Arrangement.spacedBy(Dims.BlockSpacing),
     ) {
         item { UtcCard(now) }
-        items(zones, key = { it.zoneId.id }) { def -> ZoneBlock(def, now) }
+        itemsIndexed(zones, key = { _, def -> def.zoneId.id }) { index, def ->
+            ZoneBlock(def, now, canMoveUp = index > 0, canMoveDown = index < zones.lastIndex)
+        }
         item {
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 FilledIconButton(
-                    onClick = { /* TODO: zone picker, then zones.add(...) */ },
+                    onClick = { picking = true },
                     modifier = Modifier.size(56.dp),
                     colors = IconButtonDefaults.filledIconButtonColors(
                         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -106,7 +116,23 @@ fun TimezonesScreen(modifier: Modifier = Modifier) {
                 ) { Icon(Icons.Filled.Add, contentDescription = "Add timezone") }
             }
         }
+        if (zones.isNotEmpty()) {
+            item {
+                Text(
+                    "Long-press a zone to move or remove it",
+                    fontSize = Dims.Cities,
+                    fontFamily = Mono,
+                    color = dimColor(),
+                    modifier = Modifier.fillMaxWidth(),
+                    textAlign = TextAlign.Center,
+                )
+            }
+        }
         // TODO: day/night map goes here (scrolls with the list)
+    }
+
+    if (picking) {
+        ZonePicker(onPick = { ZoneStore.add(it) }, onDismiss = { picking = false })
     }
 }
 
@@ -143,19 +169,34 @@ private fun UtcCard(now: Instant) {
 
 @Composable
 @OptIn(ExperimentalFoundationApi::class)
-private fun ZoneBlock(def: ZoneDef, now: Instant) {
+private fun ZoneBlock(def: ZoneDef, now: Instant, canMoveUp: Boolean, canMoveDown: Boolean) {
     val info = zoneInfo(def, now)
-    Column(Modifier.fillMaxWidth()) {
+    val haptic = LocalHapticFeedback.current
+    var menuOpen by remember { mutableStateOf(false) }
+    Box {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .combinedClickable(
+                onClick = {},
+                onLongClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    menuOpen = true
+                },
+            ),
+    ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             AbbrChip(def.stdAbbr, active = !info.isDst)
-            AbbrChip(def.dstAbbr, active = info.isDst)
+            def.dstAbbr?.let { AbbrChip(it, active = info.isDst) }
             info.nextSwitch?.let { SwitchDate(it) }
             Spacer(Modifier.weight(1f))
             Text(clockText(now, def.zoneId), style = ClockStyle, maxLines = 1, softWrap = false)
         }
         Spacer(Modifier.size(4.dp))
         NameRow(def.stdName, formatOffset(info.std), active = !info.isDst)
-        NameRow(def.dstName, formatOffset(info.dst), active = info.isDst)
+        if (def.dstName != null && info.dst != null) {
+            NameRow(def.dstName, formatOffset(info.dst), active = info.isDst)
+        }
         Text(
             def.cities.joinToString("  •  "),
             fontSize = Dims.Cities,
@@ -169,6 +210,16 @@ private fun ZoneBlock(def: ZoneDef, now: Instant) {
                 .fadeEdges()
                 .basicMarquee(iterations = Int.MAX_VALUE),
         )
+    }
+    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+        if (canMoveUp) {
+            DropdownMenuItem(text = { Text("Move up") }, onClick = { menuOpen = false; ZoneStore.move(def, -1) })
+        }
+        if (canMoveDown) {
+            DropdownMenuItem(text = { Text("Move down") }, onClick = { menuOpen = false; ZoneStore.move(def, 1) })
+        }
+        DropdownMenuItem(text = { Text("Remove") }, onClick = { menuOpen = false; ZoneStore.remove(def) })
+    }
     }
 }
 

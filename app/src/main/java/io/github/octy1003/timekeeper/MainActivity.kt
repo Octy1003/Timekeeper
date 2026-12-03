@@ -28,6 +28,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         ThemeSettings.init(applicationContext)
+        ZoneStore.init(applicationContext)
         Calibrator.init(applicationContext)
         setContent { ClockTheme { App() } }
     }
