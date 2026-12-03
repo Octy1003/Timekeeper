@@ -4,14 +4,13 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
@@ -21,7 +20,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 
@@ -29,6 +27,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        ThemeSettings.init(applicationContext)
         Calibrator.init(applicationContext)
         setContent { ClockTheme { App() } }
     }
@@ -57,7 +56,7 @@ private val Tabs = listOf(
 private fun App() {
     var selected by rememberSaveable { mutableIntStateOf(0) }
     Scaffold(
-        containerColor = androidx.compose.ui.graphics.Color.Black,
+        containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
             NavigationBar {
                 Tabs.forEachIndexed { i, tab ->
@@ -75,12 +74,7 @@ private fun App() {
         when (selected) {
             0 -> TimezonesScreen(m)
             1 -> CalibrateScreen(m)
-            else -> Placeholder("About: credits go here (world-daylight-map, MIT)", m)
+            else -> AboutScreen(m)
         }
     }
-}
-
-@Composable
-private fun Placeholder(text: String, modifier: Modifier) {
-    Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text(text) }
 }
