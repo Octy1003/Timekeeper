@@ -90,39 +90,54 @@ private fun AboutHome(modifier: Modifier, onAppearance: () -> Unit, onValues: ()
             .padding(horizontal = 24.dp, vertical = 24.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Text("Timekeeper", fontSize = 30.sp, fontFamily = AboutMono, fontWeight = FontWeight.Bold)
-        Text("version $version", fontSize = 13.sp, fontFamily = AboutMono, color = mutedText())
-        Text(
-            "Timezone codes at a glance, and how accurate your device's clock is.",
-            fontSize = 14.sp,
-            fontFamily = AboutMono,
-        )
-        Spacer(Modifier.height(4.dp))
+        // name and version side by side (the version at the golden ratio of the name), description right under
+        Column {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    "Timekeeper",
+                    fontSize = 30.sp,
+                    fontFamily = AboutMono,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.alignByBaseline(),
+                )
+                Text(
+                    "v$version",
+                    fontSize = (30f * 0.618f).sp,
+                    fontFamily = AboutMono,
+                    fontWeight = FontWeight.Bold,
+                    color = mutedText(),
+                    modifier = Modifier.alignByBaseline(),
+                )
+            }
+            Text(
+                "Timezone codes at a glance, and how accurate your device's clock is.",
+                fontSize = 14.sp,
+                fontFamily = AboutMono,
+                color = mutedText(),
+            )
+        }
+        Spacer(Modifier.height(8.dp))
         MenuRow("Appearance", "Colors, background and which parts of the screen to show", onAppearance)
         MenuRow("Custom values", "Your places, and later your own time servers", onValues)
         MenuRow("Credits and licences", "Who made Timekeeper, and what it is built with", onCredits)
     }
 }
 
-/** A line above, then the entry: the menu follows the same divider-first rhythm as section titles. */
 @Composable
 private fun MenuRow(title: String, detail: String, onClick: () -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Divider()
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
-                .clickable(onClick = onClick)
-                .padding(vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text(title, fontSize = 17.sp, fontFamily = AboutMono, fontWeight = FontWeight.Bold)
-                Text(detail, fontSize = 12.sp, fontFamily = AboutMono, color = mutedText())
-            }
-            Text("›", fontSize = 22.sp, fontFamily = AboutMono, color = mutedText())
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, fontSize = 17.sp, fontFamily = AboutMono, fontWeight = FontWeight.Bold)
+            Text(detail, fontSize = 12.sp, fontFamily = AboutMono, color = mutedText())
         }
+        Text("›", fontSize = 22.sp, fontFamily = AboutMono, color = mutedText())
     }
 }
 
@@ -364,18 +379,16 @@ private fun SavePaletteDialog(onDismiss: () -> Unit) {
     )
 }
 
-@Composable
-internal fun Divider() {
-    Box(Modifier.fillMaxWidth().height(1.dp).background(MaterialTheme.colorScheme.outline))
-}
-
-/** Divider, then the title, then (below this) the content. */
+/** A section title: just space and text, no lines. */
 @Composable
 internal fun SectionTitle(text: String) {
-    Column(Modifier.padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Divider()
-        Text(text, fontSize = 18.sp, fontFamily = AboutMono, fontWeight = FontWeight.Bold)
-    }
+    Text(
+        text,
+        fontSize = 18.sp,
+        fontFamily = AboutMono,
+        fontWeight = FontWeight.Bold,
+        modifier = Modifier.padding(top = 18.dp),
+    )
 }
 
 @Composable

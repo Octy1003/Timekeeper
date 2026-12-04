@@ -7,6 +7,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -27,6 +30,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -38,6 +42,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
@@ -86,22 +92,63 @@ private fun dimColor(): Color = MaterialTheme.colorScheme.onSurface.copy(alpha =
 @Composable
 fun TimezonesScreen(modifier: Modifier = Modifier) {
     val now by rememberNow()
-    val zones = ZoneStore.zones
     var editing by remember { mutableStateOf(false) }
 
+    if (isLandscape()) {
+        // sideways: UTC card with the map under it on the left, the timezone entries on the right
+        val showLeft = ViewSettings.showUtcCard || ViewSettings.showMap
+        Row(
+            modifier.fillMaxSize().padding(horizontal = Dims.ScreenPadding),
+            horizontalArrangement = Arrangement.spacedBy(Dims.ScreenPadding),
+        ) {
+            if (showLeft) {
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .verticalScroll(rememberScrollState())
+                        .padding(top = Dims.TopPadding, bottom = 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(Dims.BlockSpacing),
+                ) {
+                    if (ViewSettings.showUtcCard) UtcCard(now)
+                    if (ViewSettings.showMap) {
+                        DayNightMap(now, onTap = { _, _ -> ViewSettings.cyclePlaceDisplay() })
+                    }
+                }
+            }
+            ZoneList(Modifier.weight(1f), now, inlineExtras = false, onEdit = { editing = true })
+        }
+    } else {
+        ZoneList(
+            modifier.padding(horizontal = Dims.ScreenPadding),
+            now,
+            inlineExtras = true,
+            onEdit = { editing = true },
+        )
+    }
+
+    if (editing) {
+        ZoneEditorDialog(onDismiss = { editing = false })
+    }
+}
+
+/** The timezone blocks and the edit button. Upright, the UTC card and the map are part of this list too. */
+@Composable
+private fun ZoneList(modifier: Modifier, now: Instant, inlineExtras: Boolean, onEdit: () -> Unit) {
+    val zones = ZoneStore.zones
     LazyColumn(
-        modifier = modifier.fillMaxSize().padding(horizontal = Dims.ScreenPadding),
+        modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(top = Dims.TopPadding, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(Dims.BlockSpacing),
     ) {
-        if (ViewSettings.showUtcCard) item { UtcCard(now) }
+        if (inlineExtras && ViewSettings.showUtcCard) item { UtcCard(now) }
         itemsIndexed(zones, key = { _, def -> def.zoneId.id }) { _, def ->
             ZoneBlock(def, now)
         }
         item {
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 FilledIconButton(
-                    onClick = { editing = true },
+                    onClick = onEdit,
                     modifier = Modifier.size(56.dp),
                     colors = IconButtonDefaults.filledIconButtonColors(
                         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -110,14 +157,10 @@ fun TimezonesScreen(modifier: Modifier = Modifier) {
                 ) { Icon(Icons.Filled.Edit, contentDescription = "Edit timezones") }
             }
         }
-        if (ViewSettings.showMap) {
+        if (inlineExtras && ViewSettings.showMap) {
             // tap the map to cycle the saved places: hidden, dots, dots with names
             item { DayNightMap(now, onTap = { _, _ -> ViewSettings.cyclePlaceDisplay() }) }
         }
-    }
-
-    if (editing) {
-        ZoneEditorDialog(onDismiss = { editing = false })
     }
 }
 
@@ -169,20 +212,43 @@ private fun ZoneBlock(def: ZoneDef, now: Instant) {
         if (def.dstName != null && info.dst != null) {
             NameRow(def.dstName, formatOffset(info.dst), active = info.isDst)
         }
-        Text(
-            def.cities.joinToString("  •  "),
-            fontSize = Dims.Cities,
-            fontFamily = Mono,
-            fontWeight = FontWeight.Bold,
-            maxLines = 1,
-            softWrap = false,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 12.dp)
-                .fadeEdges()
-                // no waiting at the start or between rounds: the ticker just keeps moving
-                .basicMarquee(iterations = Int.MAX_VALUE, repeatDelayMillis = 0, initialDelayMillis = 0),
-        )
+        CityTicker(def.cities)
+    }
+}
+
+private val FadeWidth = 24.dp
+
+/**
+ * The city list. If it fits it just sits there. If not, it scrolls constantly and fades at the edges,
+ * starting a little in from the left so the first city can be read before it slides away.
+ */
+@Composable
+@OptIn(ExperimentalFoundationApi::class)
+private fun CityTicker(cities: List<String>) {
+    val text = cities.joinToString("  •  ")
+    val style = TextStyle(fontSize = Dims.Cities, fontFamily = Mono, fontWeight = FontWeight.Bold)
+    val measurer = rememberTextMeasurer()
+    val textWidth = remember(text) { measurer.measure(text, style, softWrap = false, maxLines = 1).size.width }
+    var boxWidth by remember { mutableIntStateOf(0) }
+    val moves = boxWidth > 0 && textWidth > boxWidth
+
+    Box(Modifier.fillMaxWidth().padding(top = 12.dp).onSizeChanged { boxWidth = it.width }) {
+        if (moves) {
+            Text(
+                text,
+                style = style,
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .fadeEdges(FadeWidth)
+                    // no waiting at the start or between rounds: the ticker just keeps moving
+                    .basicMarquee(iterations = Int.MAX_VALUE, repeatDelayMillis = 0, initialDelayMillis = 0)
+                    .padding(start = FadeWidth),
+            )
+        } else {
+            Text(text, style = style, maxLines = 1, softWrap = false)
+        }
     }
 }
 

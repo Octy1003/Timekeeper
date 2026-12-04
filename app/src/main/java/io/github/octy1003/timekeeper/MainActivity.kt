@@ -4,6 +4,12 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Info
@@ -13,6 +19,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -59,26 +67,55 @@ private val Tabs = listOf(
 @Composable
 private fun App() {
     var selected by rememberSaveable { mutableIntStateOf(0) }
+    val landscape = isLandscape()
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
+        // held upright: the bar is at the bottom; sideways it moves to the right (below)
         bottomBar = {
-            NavigationBar {
-                Tabs.forEachIndexed { i, tab ->
-                    NavigationBarItem(
-                        selected = selected == i,
-                        onClick = { selected = i },
-                        icon = { Icon(tab.icon, contentDescription = null) },
-                        label = { Text(tab.label) },
-                    )
+            if (!landscape) {
+                NavigationBar {
+                    Tabs.forEachIndexed { i, tab ->
+                        NavigationBarItem(
+                            selected = selected == i,
+                            onClick = { selected = i },
+                            icon = { Icon(tab.icon, contentDescription = null) },
+                            label = { Text(tab.label) },
+                        )
+                    }
                 }
             }
         },
     ) { padding ->
-        val m = Modifier.padding(padding)
-        when (selected) {
-            0 -> TimezonesScreen(m)
-            1 -> CalibrateScreen(m)
-            else -> AboutScreen(m)
+        if (landscape) {
+            Row(Modifier.fillMaxSize().padding(padding)) {
+                Box(Modifier.weight(1f).fillMaxHeight()) { Screen(selected, Modifier) }
+                NavigationRail(
+                    containerColor = MaterialTheme.colorScheme.background,
+                    windowInsets = WindowInsets(0, 0, 0, 0), // the Scaffold already keeps clear of the system bars
+                ) {
+                    Spacer(Modifier.weight(1f))
+                    Tabs.forEachIndexed { i, tab ->
+                        NavigationRailItem(
+                            selected = selected == i,
+                            onClick = { selected = i },
+                            icon = { Icon(tab.icon, contentDescription = null) },
+                            label = { Text(tab.label) },
+                        )
+                    }
+                    Spacer(Modifier.weight(1f))
+                }
+            }
+        } else {
+            Screen(selected, Modifier.padding(padding))
         }
+    }
+}
+
+@Composable
+private fun Screen(selected: Int, modifier: Modifier) {
+    when (selected) {
+        0 -> TimezonesScreen(modifier)
+        1 -> CalibrateScreen(modifier)
+        else -> AboutScreen(modifier)
     }
 }
