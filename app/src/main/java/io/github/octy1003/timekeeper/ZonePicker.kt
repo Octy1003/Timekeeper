@@ -56,12 +56,16 @@ private fun searchText(def: ZoneDef, now: Instant): String {
 
 /** Pick a timezone code to add. Zones already on the screen are not listed. */
 @Composable
-fun ZonePicker(onPick: (ZoneDef) -> Unit, onDismiss: () -> Unit) {
+fun ZonePicker(
+    onPick: (ZoneDef) -> Unit,
+    onDismiss: () -> Unit,
+    /** Zones that are already in the list and shouldn't be offered. */
+    exclude: Set<java.time.ZoneId> = ZoneStore.zones.map { it.zoneId }.toSet(),
+) {
     var query by remember { mutableStateOf("") }
     val now = remember { TimeSource.now() }
-    val used = ZoneStore.zones.map { it.zoneId }.toSet()
-    val available = remember(used) {
-        ZoneCatalog.filter { it.zoneId !in used }.sortedBy { zoneInfo(it, now).std.totalSeconds }
+    val available = remember(exclude) {
+        ZoneCatalog.filter { it.zoneId !in exclude }.sortedBy { zoneInfo(it, now).std.totalSeconds }
     }
     val words = query.trim().lowercase(Locale.ROOT).split(Regex("\\s+")).filter { it.isNotEmpty() }
     val shown = available.filter { def ->

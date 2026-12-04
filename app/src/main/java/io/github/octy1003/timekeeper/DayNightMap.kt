@@ -14,11 +14,18 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathFillType
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import java.time.Instant
@@ -66,6 +73,8 @@ fun DayNightMap(
     now: Instant,
     modifier: Modifier = Modifier,
     places: List<Place> = LocationStore.places,
+    /** Hidden, dots, or dots with their names. */
+    placeDisplay: PlaceDisplay = ViewSettings.placeDisplay,
     corner: Dp = 24.dp,
     /** When set, tapping the map reports (latitude, longitude). */
     onTap: ((Double, Double) -> Unit)? = null,
@@ -78,9 +87,11 @@ fun DayNightMap(
     val night = remember(bucket) { nightPath(terminator(sun)) }
 
     val cs = MaterialTheme.colorScheme
-    val ocean = cs.surfaceContainerHigh
+    // on a true black background the usual sea tint is too dark to read as sea, so it gets a stronger one
+    val ocean = if (cs.background == Color.Black) lerp(cs.background, cs.primary, 0.22f) else cs.surfaceContainerHigh
     val landColor = cs.primary
-    val sunColor = cs.onSurface
+    val textMeasurer = rememberTextMeasurer()
+    val labelStyle = remember { TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.White) }
 
     Canvas(
         modifier
@@ -106,20 +117,42 @@ fun DayNightMap(
             }
             drawPath(night, Color.Black.copy(alpha = 0.55f))
         }
-        // the sun, straight overhead
+        // the sun, straight overhead: two solid circles, the small one 2/3 the size of the big one.
+        // Background color and text color, so one of them always stands out from the map behind.
         val cx = ((sun.longitude + 180) / 360).toFloat() * size.width
         val cy = ((90 - sun.latitude) / 180).toFloat() * size.height
-        drawCircle(sunColor.copy(alpha = 0.25f), radius = 14.dp.toPx(), center = Offset(cx, cy))
-        drawCircle(sunColor, radius = 4.dp.toPx(), center = Offset(cx, cy))
-        drawCircle(Color.Black.copy(alpha = 0.5f), radius = 4.dp.toPx(), center = Offset(cx, cy), style = Stroke(1.dp.toPx()))
+        val bigRadius = 9.dp.toPx()
+        drawCircle(cs.surface, radius = bigRadius, center = Offset(cx, cy))
+        drawCircle(cs.onSurface, radius = bigRadius * 2f / 3f, center = Offset(cx, cy))
 
-        // the user's places: a white dot with a dark rim, visible on land, sea and night
-        for (place in places) {
-            val px = ((place.lon + 180) / 360).toFloat() * size.width
-            val py = ((90 - place.lat) / 180).toFloat() * size.height
-            drawCircle(Color.Black, radius = 6.dp.toPx(), center = Offset(px, py))
-            drawCircle(Color.White, radius = 4.5.dp.toPx(), center = Offset(px, py))
-            drawCircle(landColor, radius = 2.dp.toPx(), center = Offset(px, py))
+        // the user's places: a white circle with a thin dark outline, visible on land, sea and night
+        if (placeDisplay != PlaceDisplay.Hidden) {
+            for (place in places) {
+                val px = ((place.lon + 180) / 360).toFloat() * size.width
+                val py = ((90 - place.lat) / 180).toFloat() * size.height
+                drawCircle(Color.Black, radius = 5.5.dp.toPx(), center = Offset(px, py))
+                drawCircle(Color.White, radius = 4.5.dp.toPx(), center = Offset(px, py))
+
+                if (placeDisplay == PlaceDisplay.Names && place.name.isNotBlank()) {
+                    val layout = textMeasurer.measure(place.name, labelStyle, maxLines = 1)
+                    val padX = 6.dp.toPx()
+                    val padY = 2.dp.toPx()
+                    val w = layout.size.width + 2 * padX
+                    val h = layout.size.height + 2 * padY
+                    // to the right of the dot, or to the left when there is no room
+                    var left = px + 8.dp.toPx()
+                    if (left + w > size.width) left = px - 8.dp.toPx() - w
+                    left = left.coerceIn(0f, (size.width - w).coerceAtLeast(0f))
+                    val top = (py - h / 2).coerceIn(0f, (size.height - h).coerceAtLeast(0f))
+                    drawRoundRect(
+                        Color.Black.copy(alpha = 0.4f),
+                        topLeft = Offset(left, top),
+                        size = Size(w, h),
+                        cornerRadius = CornerRadius(h / 2),
+                    )
+                    drawText(layout, topLeft = Offset(left + padX, top + padY))
+                }
+            }
         }
     }
 }

@@ -25,6 +25,13 @@ private fun zone(
  * example cities, and optional extra search words.
  */
 val ZoneCatalog: List<ZoneDef> = listOfNotNull(
+    // UTC itself, for anyone who wants it as a normal block instead of the big card
+    zone(
+        "UTC", null, "Coordinated Universal Time", null,
+        "UTC",
+        listOf("Reykjavik", "Accra", "Dakar", "Abidjan", "Monrovia"),
+        "Zulu", "GMT+0",
+    ),
     // Europe and Africa
     zone(
         "CET", "CEST", "Central European Time", "Central European Summer Time",
@@ -231,6 +238,13 @@ object ZoneStore {
         ids.mapNotNull { id -> ZoneCatalog.firstOrNull { it.zoneId.id == id } }
             .distinct()
             .forEach { zones.add(it) }
+    }
+
+    /** Replaces the whole list at once (the editor's Done button). */
+    fun replaceAll(list: List<ZoneDef>) {
+        zones.clear()
+        zones.addAll(list.distinctBy { it.zoneId })
+        save()
     }
 
     fun add(def: ZoneDef) {

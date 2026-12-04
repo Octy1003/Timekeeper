@@ -31,6 +31,7 @@ class MainActivity : ComponentActivity() {
         ZoneStore.init(applicationContext)
         LocationStore.init(applicationContext)
         ClockZone.init(applicationContext)
+        ViewSettings.init(applicationContext)
         Calibrator.init(applicationContext)
         setContent { ClockTheme { App() } }
     }

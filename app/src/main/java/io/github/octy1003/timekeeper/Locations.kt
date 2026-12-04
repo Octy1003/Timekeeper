@@ -45,7 +45,10 @@ object LocationStore {
         val p = context.applicationContext.getSharedPreferences("timekeeper", Context.MODE_PRIVATE)
         prefs = p
         places.clear()
-        (p.getString("places", "") ?: "").split('\n').forEach { line ->
+        // never saved: start with Budapest. An empty string means the user removed everything.
+        val saved = p.getString("places", null)
+        if (saved == null) places.add(Place("Budapest", 47.50, 19.04))
+        (saved ?: "").split('\n').forEach { line ->
             val parts = line.split('\t')
             if (parts.size == 3) {
                 val lat = parts[1].toDoubleOrNull()
@@ -97,6 +100,7 @@ fun AddLocationDialog(onDismiss: () -> Unit) {
                 DayNightMap(
                     now = TimeSource.now(),
                     places = if (valid) listOf(Place(name, lat!!, lon!!)) else emptyList(),
+                    placeDisplay = PlaceDisplay.Dots,
                     corner = 12.dp,
                     onTap = { tapLat, tapLon ->
                         latText = String.format(Locale.ROOT, "%.2f", tapLat)

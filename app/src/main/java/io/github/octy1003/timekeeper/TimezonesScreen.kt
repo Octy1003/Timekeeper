@@ -88,14 +88,13 @@ fun TimezonesScreen(modifier: Modifier = Modifier) {
     val now by rememberNow()
     val zones = ZoneStore.zones
     var editing by remember { mutableStateOf(false) }
-    var picking by remember { mutableStateOf(false) }
 
     LazyColumn(
         modifier = modifier.fillMaxSize().padding(horizontal = Dims.ScreenPadding),
         contentPadding = PaddingValues(top = Dims.TopPadding, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(Dims.BlockSpacing),
     ) {
-        item { UtcCard(now) }
+        if (ViewSettings.showUtcCard) item { UtcCard(now) }
         itemsIndexed(zones, key = { _, def -> def.zoneId.id }) { _, def ->
             ZoneBlock(def, now)
         }
@@ -111,14 +110,14 @@ fun TimezonesScreen(modifier: Modifier = Modifier) {
                 ) { Icon(Icons.Filled.Edit, contentDescription = "Edit timezones") }
             }
         }
-        item { DayNightMap(now) }
+        if (ViewSettings.showMap) {
+            // tap the map to cycle the saved places: hidden, dots, dots with names
+            item { DayNightMap(now, onTap = { _, _ -> ViewSettings.cyclePlaceDisplay() }) }
+        }
     }
 
     if (editing) {
-        ZoneEditorDialog(onAdd = { picking = true }, onDismiss = { editing = false })
-    }
-    if (picking) {
-        ZonePicker(onPick = { ZoneStore.add(it) }, onDismiss = { picking = false })
+        ZoneEditorDialog(onDismiss = { editing = false })
     }
 }
 

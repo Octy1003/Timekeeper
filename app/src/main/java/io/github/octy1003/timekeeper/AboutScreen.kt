@@ -20,7 +20,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -29,6 +33,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -51,26 +56,33 @@ private enum class ColorTarget { Primary, Secondary }
 @Composable
 internal fun mutedText(): Color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
 
+/** The About tab is a small menu of pages. 0 = the menu itself. */
+private const val PageHome = 0
+private const val PageAppearance = 1
+private const val PageValues = 2
+private const val PageCredits = 3
+
 @Composable
 fun AboutScreen(modifier: Modifier = Modifier) {
-    var showCredits by rememberSaveable { mutableStateOf(false) }
-    BackHandler(enabled = showCredits) { showCredits = false }
-    if (showCredits) {
-        CreditsScreen(modifier, onBack = { showCredits = false })
-    } else {
-        AboutMain(modifier, onCredits = { showCredits = true })
+    var page by rememberSaveable { mutableIntStateOf(PageHome) }
+    BackHandler(enabled = page != PageHome) { page = PageHome }
+    when (page) {
+        PageAppearance -> AppearancePage(modifier, onBack = { page = PageHome })
+        PageValues -> CustomValuesPage(modifier, onBack = { page = PageHome })
+        PageCredits -> CreditsScreen(modifier, onBack = { page = PageHome })
+        else -> AboutHome(
+            modifier,
+            onAppearance = { page = PageAppearance },
+            onValues = { page = PageValues },
+            onCredits = { page = PageCredits },
+        )
     }
 }
 
 @Composable
-private fun AboutMain(modifier: Modifier, onCredits: () -> Unit) {
+private fun AboutHome(modifier: Modifier, onAppearance: () -> Unit, onValues: () -> Unit, onCredits: () -> Unit) {
     val context = LocalContext.current
     val version = remember { appVersion(context) }
-    var picking by remember { mutableStateOf<ColorTarget?>(null) }
-    var savingPalette by remember { mutableStateOf(false) }
-    var addingLocation by remember { mutableStateOf(false) }
-    val mode = ThemeSettings.mode
-
     Column(
         modifier
             .fillMaxSize()
@@ -81,12 +93,65 @@ private fun AboutMain(modifier: Modifier, onCredits: () -> Unit) {
         Text("Timekeeper", fontSize = 30.sp, fontFamily = AboutMono, fontWeight = FontWeight.Bold)
         Text("version $version", fontSize = 13.sp, fontFamily = AboutMono, color = mutedText())
         Text(
-            "Timezone codes at a glance, and how wrong your phone's clock is.",
+            "Timezone codes at a glance, and how accurate your device's clock is.",
             fontSize = 14.sp,
             fontFamily = AboutMono,
         )
+        Spacer(Modifier.height(4.dp))
+        MenuRow("Appearance", "Colors, background and which parts of the screen to show", onAppearance)
+        MenuRow("Custom values", "Your places, and later your own time servers", onValues)
+        MenuRow("Credits and licences", "Who made Timekeeper, and what it is built with", onCredits)
+    }
+}
 
-        SectionTitle("Appearance")
+/** A line above, then the entry: the menu follows the same divider-first rhythm as section titles. */
+@Composable
+private fun MenuRow(title: String, detail: String, onClick: () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Divider()
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .clickable(onClick = onClick)
+                .padding(vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(title, fontSize = 17.sp, fontFamily = AboutMono, fontWeight = FontWeight.Bold)
+                Text(detail, fontSize = 12.sp, fontFamily = AboutMono, color = mutedText())
+            }
+            Text("›", fontSize = 22.sp, fontFamily = AboutMono, color = mutedText())
+        }
+    }
+}
+
+@Composable
+internal fun PageHeader(title: String, onBack: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onClick = onBack) {
+            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+        }
+        Text(title, fontSize = 22.sp, fontFamily = AboutMono, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+private fun AppearancePage(modifier: Modifier, onBack: () -> Unit) {
+    var picking by remember { mutableStateOf<ColorTarget?>(null) }
+    var savingPalette by remember { mutableStateOf(false) }
+    val mode = ThemeSettings.mode
+
+    Column(
+        modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 24.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        PageHeader("Appearance", onBack)
+
+        SectionTitle("Colors")
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ModePill(
                 "Material You",
@@ -109,14 +174,12 @@ private fun AboutMain(modifier: Modifier, onCredits: () -> Unit) {
             fontFamily = AboutMono,
             color = mutedText(),
         )
-
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             val brightness = ThemeSettings.brightness
             ModePill("System", brightness == Brightness.System, true, { ThemeSettings.selectBrightness(Brightness.System) }, Modifier.weight(1f))
             ModePill("Light", brightness == Brightness.Light, true, { ThemeSettings.selectBrightness(Brightness.Light) }, Modifier.weight(1f))
             ModePill("Dark", brightness == Brightness.Dark, true, { ThemeSettings.selectBrightness(Brightness.Dark) }, Modifier.weight(1f))
         }
-
         if (mode == ThemeMode.Custom) {
             ColorRow("Primary", "cards, pills, selected tab", ThemeSettings.primary) { picking = ColorTarget.Primary }
             ColorRow("Secondary", "text and icons", ThemeSettings.secondary) { picking = ColorTarget.Secondary }
@@ -136,30 +199,57 @@ private fun AboutMain(modifier: Modifier, onCredits: () -> Unit) {
             ThemeSettings.palettes.toList().forEach { palette -> PaletteRow(palette) }
         }
 
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
-                .clickable { ThemeSettings.selectPureBlack(!ThemeSettings.pureBlack) }
-                .padding(vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text("Pure black / white background", fontSize = 15.sp, fontFamily = AboutMono, fontWeight = FontWeight.Bold)
-                Text(
-                    "On: true black (white in light mode), easiest on OLED screens. Off: soft dark gray.",
-                    fontSize = 12.sp,
-                    fontFamily = AboutMono,
-                    color = mutedText(),
-                )
-            }
-            Spacer(Modifier.width(12.dp))
-            Switch(checked = ThemeSettings.pureBlack, onCheckedChange = { ThemeSettings.selectPureBlack(it) })
-        }
+        SectionTitle("Background")
+        SwitchRow(
+            "Pure black / white",
+            "On: true black (white in light mode), easiest on OLED screens. Off: soft gray.",
+            ThemeSettings.pureBlack,
+        ) { ThemeSettings.selectPureBlack(it) }
 
-        SectionTitle("Location")
+        SectionTitle("Timezones screen")
+        SwitchRow("UTC card", "The big UTC block at the top.", ViewSettings.showUtcCard) {
+            ViewSettings.selectShowUtcCard(it)
+        }
+        SwitchRow("World map", "Day and night, with your places. Tap it to cycle the place labels.", ViewSettings.showMap) {
+            ViewSettings.selectShowMap(it)
+        }
+    }
+
+    when (picking) {
+        ColorTarget.Primary -> ColorPickerDialog(
+            title = "Primary color",
+            initial = ThemeSettings.primary,
+            asFill = true,
+            onDismiss = { picking = null },
+            onConfirm = { ThemeSettings.selectPrimary(it) },
+        )
+        ColorTarget.Secondary -> ColorPickerDialog(
+            title = "Secondary color",
+            initial = ThemeSettings.secondary,
+            asFill = false,
+            onDismiss = { picking = null },
+            onConfirm = { ThemeSettings.selectSecondary(it) },
+        )
+        null -> Unit
+    }
+    if (savingPalette) SavePaletteDialog(onDismiss = { savingPalette = false })
+}
+
+@Composable
+private fun CustomValuesPage(modifier: Modifier, onBack: () -> Unit) {
+    var addingLocation by remember { mutableStateOf(false) }
+    Column(
+        modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 24.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        PageHeader("Custom values", onBack)
+
+        SectionTitle("Places")
         Text(
-            "Mark your place on the world map. It stays on this phone, and no location permission is used.",
+            "Mark places on the world map. They stay on this phone, and no location permission is used.",
             fontSize = 12.sp,
             fontFamily = AboutMono,
             color = mutedText(),
@@ -185,43 +275,27 @@ private fun AboutMain(modifier: Modifier, onCredits: () -> Unit) {
             }
         }
         ModePill("Add location", false, true, { addingLocation = true }, Modifier.fillMaxWidth())
-
-        SectionTitle("More")
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
-                .clickable(onClick = onCredits)
-                .padding(vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text("Credits and licences", fontSize = 15.sp, fontFamily = AboutMono, fontWeight = FontWeight.Bold)
-                Text("Who made Timekeeper, and what it is built with", fontSize = 12.sp, fontFamily = AboutMono, color = mutedText())
-            }
-            Text("›", fontSize = 22.sp, fontFamily = AboutMono, color = mutedText())
-        }
     }
-
-    when (picking) {
-        ColorTarget.Primary -> ColorPickerDialog(
-            title = "Primary color",
-            initial = ThemeSettings.primary,
-            asFill = true,
-            onDismiss = { picking = null },
-            onConfirm = { ThemeSettings.selectPrimary(it) },
-        )
-        ColorTarget.Secondary -> ColorPickerDialog(
-            title = "Secondary color",
-            initial = ThemeSettings.secondary,
-            asFill = false,
-            onDismiss = { picking = null },
-            onConfirm = { ThemeSettings.selectSecondary(it) },
-        )
-        null -> Unit
-    }
-    if (savingPalette) SavePaletteDialog(onDismiss = { savingPalette = false })
     if (addingLocation) AddLocationDialog(onDismiss = { addingLocation = false })
+}
+
+@Composable
+private fun SwitchRow(title: String, detail: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .clickable { onChange(!checked) }
+            .padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, fontSize = 15.sp, fontFamily = AboutMono, fontWeight = FontWeight.Bold)
+            Text(detail, fontSize = 12.sp, fontFamily = AboutMono, color = mutedText())
+        }
+        Spacer(Modifier.width(12.dp))
+        Switch(checked = checked, onCheckedChange = onChange)
+    }
 }
 
 @Composable
@@ -291,10 +365,16 @@ private fun SavePaletteDialog(onDismiss: () -> Unit) {
 }
 
 @Composable
+internal fun Divider() {
+    Box(Modifier.fillMaxWidth().height(1.dp).background(MaterialTheme.colorScheme.outline))
+}
+
+/** Divider, then the title, then (below this) the content. */
+@Composable
 internal fun SectionTitle(text: String) {
-    Column(Modifier.padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(Modifier.padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Divider()
         Text(text, fontSize = 18.sp, fontFamily = AboutMono, fontWeight = FontWeight.Bold)
-        Box(Modifier.fillMaxWidth().height(1.dp).background(MaterialTheme.colorScheme.outline))
     }
 }
 

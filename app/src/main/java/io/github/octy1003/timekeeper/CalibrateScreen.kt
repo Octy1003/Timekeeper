@@ -4,6 +4,7 @@ import android.os.SystemClock
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -53,11 +54,15 @@ import kotlin.math.abs
 /** Eyeballed from the mockup. Real specs can replace these in one spot. */
 private object CalDims {
     val SidePadding = 24.dp
+
+    /** The biggest text: the server's hh:mm:ss. */
     val Clock: TextUnit = 45.sp
-    val Millis: TextUnit = 20.sp
-    val Pill: TextUnit = 18.sp
-    val Delta: TextUnit = 28.sp
-    val Label: TextUnit = 17.sp
+
+    /** The second size is the golden ratio smaller: server .sss, offset, error and the UTC label. */
+    val Second: TextUnit = (45f * 0.618f).sp
+
+    /** Text inside the server pill, smaller than the rows next to it. */
+    val Pill: TextUnit = 15.sp
     val Status: TextUnit = 13.sp
 }
 
@@ -75,55 +80,72 @@ fun CalibrateScreen(modifier: Modifier = Modifier) {
     val sample = Calibrator.sample
     val density = LocalDensity.current
     val offsetNow = ClockZone.zone().rules.getOffset(TimeSource.now())
+    // every line under the clock is as tall as a line of the second text size; the pill fills it
+    val rowHeight = with(density) { (CalDims.Second * 1.3f).toDp() }
 
     Column(
         modifier = modifier.fillMaxSize().padding(horizontal = CalDims.SidePadding),
         verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        BigClock(Modifier.onSizeChanged { clockWidthPx = it.width })
-        Spacer(Modifier.height(6.dp))
-        // as wide as the clock above, so the .xxx of the offset and the error line up with its milliseconds
-        Row(
-            if (clockWidthPx > 0) Modifier.width(with(density) { clockWidthPx.toDp() }) else Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.Top,
-        ) {
-            // left: which server (tap to change) and which zone the clock shows (tap to change)
-            Column(Modifier.weight(1f, fill = false), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(
-                    Calibrator.server,
-                    fontSize = CalDims.Pill,
-                    fontFamily = CalMono,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .padding(top = 4.dp)
-                        .clip(RoundedCornerShape(50))
-                        .background(MaterialTheme.colorScheme.primary)
-                        .clickable { showServers = true }
-                        .padding(horizontal = 14.dp, vertical = 2.dp),
-                )
-                Text(
-                    formatOffset(offsetNow),
-                    fontSize = CalDims.Label,
-                    fontFamily = CalMono,
-                    fontWeight = FontWeight.Bold,
-                    color = mutedColor(),
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(12.dp))
-                        .clickable { showZones = true }
-                        .padding(horizontal = 8.dp, vertical = 2.dp),
-                )
-            }
-            Spacer(Modifier.width(12.dp))
-            // right: offset and error (tap either to set how often we measure)
-            Column(horizontalAlignment = Alignment.End, modifier = Modifier.clickable { showIntervals = true }) {
-                val (deltaWhole, deltaFrac) = deltaParts(sample)
-                val (errorWhole, errorFrac) = errorParts(sample)
-                SplitNumber(deltaWhole, deltaFrac, CalDims.Delta, MaterialTheme.colorScheme.onSurface)
-                SplitNumber(errorWhole, errorFrac, CalDims.Delta, mutedColor())
+        // the time block, centered on the screen
+        Column {
+            BigClock(Modifier.onSizeChanged { clockWidthPx = it.width })
+            Spacer(Modifier.height(6.dp))
+            // as wide as the clock above, so the .xxx of the offset and the error line up with its milliseconds
+            Row(
+                if (clockWidthPx > 0) Modifier.width(with(density) { clockWidthPx.toDp() }) else Modifier,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Top,
+            ) {
+                // left: which server (tap to change) and which zone the clock shows (tap to change)
+                Column(Modifier.weight(1f, fill = false)) {
+                    Box(
+                        Modifier
+                            .height(rowHeight)
+                            .clip(RoundedCornerShape(50))
+                            .background(MaterialTheme.colorScheme.primary)
+                            .clickable { showServers = true }
+                            .padding(horizontal = 14.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            Calibrator.server,
+                            fontSize = CalDims.Pill,
+                            fontFamily = CalMono,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Box(
+                        Modifier
+                            .height(rowHeight)
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { showZones = true }
+                            .padding(horizontal = 4.dp),
+                        contentAlignment = Alignment.CenterStart,
+                    ) {
+                        Text(
+                            formatOffset(offsetNow),
+                            fontSize = CalDims.Second,
+                            fontFamily = CalMono,
+                            fontWeight = FontWeight.SemiBold,
+                            color = mutedColor(),
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    }
+                }
+                Spacer(Modifier.width(12.dp))
+                // right: offset and error, all in the second size (tap either to set how often we measure)
+                Column(horizontalAlignment = Alignment.End, modifier = Modifier.clickable { showIntervals = true }) {
+                    val (deltaWhole, deltaFrac) = deltaParts(sample)
+                    val (errorWhole, errorFrac) = errorParts(sample)
+                    SecondText(deltaWhole + deltaFrac, MaterialTheme.colorScheme.onSurface, rowHeight)
+                    SecondText(errorWhole + errorFrac, mutedColor(), rowHeight)
+                }
             }
         }
         Spacer(Modifier.height(28.dp))
@@ -135,29 +157,18 @@ fun CalibrateScreen(modifier: Modifier = Modifier) {
     if (showZones) ClockZoneDialog(onDismiss = { showZones = false })
 }
 
-/** A number split at the decimal point: the whole part in [wholeSize], the .xxx in the clock's millisecond size. */
+/** One line of the second text size, right-aligned in a row of the shared height. */
 @Composable
-private fun SplitNumber(whole: String, fraction: String, wholeSize: TextUnit, color: Color) {
-    Row {
+private fun SecondText(text: String, color: Color, rowHeight: androidx.compose.ui.unit.Dp) {
+    Box(Modifier.height(rowHeight), contentAlignment = Alignment.CenterEnd) {
         Text(
-            whole,
-            fontSize = wholeSize,
+            text,
+            fontSize = CalDims.Second,
             fontFamily = CalMono,
             fontWeight = FontWeight.SemiBold,
             color = color,
             maxLines = 1,
             softWrap = false,
-            modifier = Modifier.alignByBaseline(),
-        )
-        Text(
-            fraction,
-            fontSize = CalDims.Millis,
-            fontFamily = CalMono,
-            fontWeight = FontWeight.SemiBold,
-            color = color,
-            maxLines = 1,
-            softWrap = false,
-            modifier = Modifier.alignByBaseline(),
         )
     }
 }
@@ -187,7 +198,7 @@ private fun BigClock(modifier: Modifier = Modifier) {
         )
         Text(
             String.format(Locale.ROOT, ".%03d", milli),
-            fontSize = CalDims.Millis,
+            fontSize = CalDims.Second,
             fontFamily = CalMono,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
@@ -230,13 +241,15 @@ private fun StatusLine() {
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         if (first != null) {
-            Text(first, fontSize = CalDims.Status, fontFamily = CalMono, color = mutedColor(), textAlign = TextAlign.Start)
+            Text(first, fontSize = CalDims.Status, fontFamily = CalMono, color = mutedColor(), textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
         }
         Text(
             second,
             fontSize = CalDims.Status,
             fontFamily = CalMono,
             color = if (problem != null) MaterialTheme.colorScheme.onSurface else mutedColor(),
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth(),
         )
     }
 }
