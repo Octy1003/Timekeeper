@@ -9,26 +9,32 @@ An Android app in Jetpack Compose. Mint on black by default, with Material You a
 ## Features
 
 **Timezones**
+- Sideways, the navigation moves to the right, and the Timezones screen puts the UTC card and the map on the left with the timezone entries on the right
 - A pinned UTC card, plus one block per timezone code (CET/CEST, ACST/ACDT, PST/PDT...)
 - The active half (standard or daylight) is highlighted, with the date of the next switch
 - Both offsets shown (UTC+1 / UTC+2), and a small **+** or **−** when the zone's date differs from UTC's
-- Cities in each zone scroll by underneath
-- **+** opens a searchable picker (code, city or UTC offset); long-press a zone to move or remove it
-- A world map with the night side shaded, following the corrected time
+- Cities in each zone scroll by underneath (lists that fit stay still)
+- The pencil opens an editor: drag the handle to reorder, swipe a row sideways to remove it, and **+ Add zone** opens a searchable picker (code, city or UTC offset)
+- A world map with the night side shaded, following the corrected time, with your own places marked on it (Budapest to start with); tap the map to hide the places, show them, or show them with their names
+- UTC is also a pickable zone, and both the UTC card and the map can be switched off
 - Works offline, using the timezone rules built into Android
 - The clocks follow the corrected time from Calibrate
 
 **Calibrate**
 - Measures your phone's clock against an NTP server (PTB, Germany's national time institute, by default)
-- Big clock with milliseconds, the offset (positive means the phone is ahead) and the estimated error
+- Big clock with milliseconds (tap the UTC offset under it to show another timezone), the offset (positive means the phone is ahead) and the estimated error, in a centered block with the milliseconds lined up
 - Tap the server name to pick another one or type your own; tap the numbers to choose how often to measure
 - Polite by design: never more than one request per server every 15 s, measures only while the app is open, and backs off after errors or when a server says to slow down
 
-**About and appearance**
-- **Mint** (the default look), **Material You** (follows your wallpaper, Android 12+) or **Custom**
-- Custom lets you pick a primary color (cards, pills) and a secondary color (text, icons) with hue / saturation / brightness bars or a hex code, and warns when a color is hard to read
-- Optional pure black background
-- Credits and links
+**About, appearance and custom values**
+- **Material You** (the default, follows your wallpaper, Android 12+), **Mint** (the fallback) or **Custom**
+- System, light or dark mode
+- Custom lets you pick a primary color (cards, pills) and a secondary color (text, icons) with hue / saturation / brightness bars or a hex code, warns when a color is hard to read, and saves palettes under a name
+- Pure black / white background, or a soft gray
+- A choice of dark or light app icon
+- Choose which parts of the Timezones screen to show
+- Custom values: add places to the map by tapping it or typing coordinates (no location permission)
+- A Credits and licences page, with expandable licence texts
 
 **Later**
 - **Timemaster** view: many NTP servers at once, with graphs
@@ -57,7 +63,7 @@ Kotlin, Jetpack Compose with Material 3, Android Gradle Plugin 9.5, minSdk 26. T
 
 ## A note on how it's made
 
-Timekeeper is vibe-coded: designed by hand (the mockups and the icon are made on a phone!) and written together with [Claude](https://claude.ai). Expect rough edges.
+Timekeeper is vibe-coded: the UI/UX is designed by Em ([Octy1003](https://github.com/Octy1003)) and most of the code is written by [Claude](https://claude.ai) (Sonnet 5.5), an LLM trained by Anthropic. Expect rough edges.
 
 ## License
 

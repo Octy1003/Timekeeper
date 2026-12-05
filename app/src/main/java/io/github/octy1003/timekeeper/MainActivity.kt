@@ -40,6 +40,7 @@ class MainActivity : ComponentActivity() {
         LocationStore.init(applicationContext)
         ClockZone.init(applicationContext)
         ViewSettings.init(applicationContext)
+        AppIcon.init(applicationContext)
         Calibrator.init(applicationContext)
         setContent { ClockTheme { App() } }
     }

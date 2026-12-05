@@ -2,6 +2,7 @@ package io.github.octy1003.timekeeper
 
 import android.content.Context
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -43,6 +44,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -221,6 +223,24 @@ private fun AppearancePage(modifier: Modifier, onBack: () -> Unit) {
             ThemeSettings.pureBlack,
         ) { ThemeSettings.selectPureBlack(it) }
 
+        SectionTitle("App icon")
+        val context = LocalContext.current
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            IconChoice("Dark", R.drawable.icon_preview_dark, !AppIcon.light, Modifier.weight(1f)) {
+                AppIcon.select(context, false)
+            }
+            IconChoice("Light", R.drawable.icon_preview_light, AppIcon.light, Modifier.weight(1f)) {
+                AppIcon.select(context, true)
+            }
+        }
+        Text(
+            "Your launcher may need a moment to change it, and a shortcut on the home screen can disappear: " +
+                "find Timekeeper in the app drawer and add it again.",
+            fontSize = 12.sp,
+            fontFamily = AboutMono,
+            color = mutedText(),
+        )
+
         SectionTitle("Timezones screen")
         SwitchRow("UTC card", "The big UTC block at the top.", ViewSettings.showUtcCard) {
             ViewSettings.selectShowUtcCard(it)
@@ -292,6 +312,39 @@ private fun CustomValuesPage(modifier: Modifier, onBack: () -> Unit) {
         ModePill("Add location", false, true, { addingLocation = true }, Modifier.fillMaxWidth())
     }
     if (addingLocation) AddLocationDialog(onDismiss = { addingLocation = false })
+}
+
+@Composable
+private fun IconChoice(label: String, drawable: Int, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(22.dp)
+    Column(
+        modifier
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Image(
+            painterResource(drawable),
+            contentDescription = "$label icon",
+            modifier = Modifier
+                .size(84.dp)
+                .clip(shape)
+                .border(
+                    if (selected) 3.dp else 1.dp,
+                    if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                    shape,
+                ),
+        )
+        Text(
+            label,
+            fontSize = 14.sp,
+            fontFamily = AboutMono,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+            color = if (selected) MaterialTheme.colorScheme.onSurface else mutedText(),
+        )
+    }
 }
 
 @Composable

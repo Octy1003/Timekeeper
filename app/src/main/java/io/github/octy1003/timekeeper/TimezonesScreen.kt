@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -218,6 +219,9 @@ private fun ZoneBlock(def: ZoneDef, now: Instant) {
 
 private val FadeWidth = 24.dp
 
+/** How far in from the left edge a moving list starts, so the first city can be read before it fades out. */
+private val StartInset = 56.dp
+
 /**
  * The city list. If it fits it just sits there. If not, it scrolls constantly and fades at the edges,
  * starting a little in from the left so the first city can be read before it slides away.
@@ -229,10 +233,10 @@ private fun CityTicker(cities: List<String>) {
     val style = TextStyle(fontSize = Dims.Cities, fontFamily = Mono, fontWeight = FontWeight.Bold)
     val measurer = rememberTextMeasurer()
     val textWidth = remember(text) { measurer.measure(text, style, softWrap = false, maxLines = 1).size.width }
-    var boxWidth by remember { mutableIntStateOf(0) }
-    val moves = boxWidth > 0 && textWidth > boxWidth
 
-    Box(Modifier.fillMaxWidth().padding(top = 12.dp).onSizeChanged { boxWidth = it.width }) {
+    // BoxWithConstraints knows the width right away, so the very first frame is already the right one
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 12.dp)) {
+        val moves = textWidth > constraints.maxWidth
         if (moves) {
             Text(
                 text,
@@ -244,7 +248,7 @@ private fun CityTicker(cities: List<String>) {
                     .fadeEdges(FadeWidth)
                     // no waiting at the start or between rounds: the ticker just keeps moving
                     .basicMarquee(iterations = Int.MAX_VALUE, repeatDelayMillis = 0, initialDelayMillis = 0)
-                    .padding(start = FadeWidth),
+                    .padding(start = StartInset),
             )
         } else {
             Text(text, style = style, maxLines = 1, softWrap = false)

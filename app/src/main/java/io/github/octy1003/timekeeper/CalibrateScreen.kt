@@ -99,7 +99,7 @@ fun CalibrateScreen(modifier: Modifier = Modifier) {
                 verticalAlignment = Alignment.Top,
             ) {
                 // left: which server (tap to change) and which zone the clock shows (tap to change)
-                Column(Modifier.weight(1f, fill = false)) {
+                Column(Modifier.weight(1f, fill = false), horizontalAlignment = Alignment.CenterHorizontally) {
                     Box(
                         Modifier
                             .height(rowHeight)
@@ -125,7 +125,7 @@ fun CalibrateScreen(modifier: Modifier = Modifier) {
                             .clip(RoundedCornerShape(12.dp))
                             .clickable { showZones = true }
                             .padding(horizontal = 4.dp),
-                        contentAlignment = Alignment.CenterStart,
+                        contentAlignment = Alignment.Center,
                     ) {
                         Text(
                             formatOffset(offsetNow),
